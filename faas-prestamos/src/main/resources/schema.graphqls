@@ -1,0 +1,26 @@
+type Query {
+    listarPrestamos: [Prestamo]
+}
+
+type Mutation {
+    registrarPrestamo(idLibro: Int!, idUsuario: Int!): String
+}
+
+type Prestamo {
+    idPrestamo: Int
+    fechaPrestamo: String
+    usuario: Usuario
+    libro: Libro
+}
+
+type Usuario {
+    idUsuario: Int
+    nombre: String
+    correo: String
+}
+
+type Libro {
+    idLibro: Int
+    titulo: String
+    autor: String
+}
