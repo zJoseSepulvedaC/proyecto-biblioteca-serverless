@@ -26,6 +26,22 @@ public class BibliotecaController {
         }
     }
 
+    @PostMapping("/solicitar")
+    public ResponseEntity<String> solicitarPrestamo(@RequestBody String jsonBody) {
+        String faasPrestamosUrl = System.getenv("FAAS_PRESTAMOS_URL");
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        HttpEntity<String> entity = new HttpEntity<>(jsonBody, headers);
+
+        try {
+            return restTemplate.postForEntity(faasPrestamosUrl, entity, String.class);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error en BFF: " + e.getMessage());
+        }
+    }
+
     @GetMapping("/usuarios/{id}")
     public ResponseEntity<String> getUser(@PathVariable("id") Long id) {
         String faasUsuariosUrl = System.getenv("FAAS_USUARIOS_URL");

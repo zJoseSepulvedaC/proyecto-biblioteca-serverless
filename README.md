@@ -1,57 +1,98 @@
-# Sistema de Biblioteca Serverless
+# Proyecto Biblioteca - Arquitectura Cloud Native (FaaS & Event-Driven)
 
-Proyecto universitario de la materia Desarrollo Cloud Native. Implementa un sistema de préstamos de libros usando arquitectura serverless con Java, Spring Boot y Azure Functions.
+Este repositorio contiene el sistema de biblioteca evolucionado utilizando una arquitectura orientada a eventos (Event-Driven) y Serverless (Functions as a Service). El proyecto ha sido completamente "containerizado" para ejecutarse de forma local mediante Docker, simulando los servicios en la nube de Azure (como Event Grid y Azure Functions).
 
-## Estructura del proyecto
+## 🚀 Arquitectura del Proyecto
 
-```
-/
-├── db/                  Script SQL de inicialización para Oracle XE
-├── bff-service/         API REST en Spring Boot (orquestador)
-├── faas-prestamos/      Función serverless en Java (Azure Functions)
-└── docker-compose.yml   Levanta los tres servicios de forma local
-```
+El proyecto está compuesto por los siguientes servicios principales (todos orquestados con `docker-compose`):
 
-## Cómo funciona
+1. **Oracle DB (`oracle-db`)**: Base de datos relacional Oracle XE inicializada automáticamente.
+2. **FaaS Préstamos (`faas-service` - Puerto 9081)**: Función encargada de registrar los préstamos y publicarlos como eventos (Event Grid / Webhook Local). Adicionalmente sirve GraphQL.
+3. **FaaS Auditoría (`faas-auditoria` - Puerto 9083)**: Función con un `EventGridTrigger` (simulado localmente) que escucha los préstamos realizados y escribe en los logs de auditoría.
+4. **FaaS Usuarios (`faas-usuarios` - Puerto 9082)**: Gestión de los usuarios del sistema.
+5. **BFF Service (`bff-service` - Puerto 9080)**: *Backend For Frontend* que unifica y consume los servicios expuestos por las distintas FaaS.
 
-El cliente hace un POST al BFF. El BFF reenvía la request a la función serverless. La función se conecta a Oracle, verifica que el libro esté disponible, registra el préstamo y actualiza el estado del libro.
+---
 
-```
-Cliente → BFF (Spring Boot :9080) → FaaS (Azure Function :9081) → Oracle XE (:1522)
-```
+## 🛠️ Requisitos Previos
 
-## Prerequisitos
+* **Docker Desktop** (con soporte para contenedores Linux).
+* **Git** (para clonar el repositorio).
+* **Postman** (opcional, para realizar las pruebas de los endpoints).
 
-- Docker Desktop corriendo
+---
 
-## Levantar el proyecto
+## ⚙️ Cómo Ejecutar el Proyecto (Paso a Paso)
 
-```bash
-docker-compose up -d --build
-```
-
-La primera vez tarda un par de minutos porque Oracle necesita inicializar la base de datos y correr el script. Una vez que está listo, se puede probar.
-
-## Probar el endpoint
+1. Abre una terminal en la raíz del proyecto (donde se encuentra el archivo `docker-compose.yml`).
+2. Ejecuta el siguiente comando para construir y levantar todos los servicios:
 
 ```bash
-curl -X POST http://localhost:9080/api/biblioteca/solicitar \
-  -H "Content-Type: application/json" \
-  -d '{"idLibro": 1, "idUsuario": 1}'
+docker-compose up --build
 ```
 
-Respuesta esperada: `Prestamo exitoso`
+3. Espera a que los contenedores arranquen. Podrás visualizar en tu Docker Desktop (o en los logs de la consola) que los siguientes contenedores están en verde:
+   - `oracle-db-biblioteca`
+   - `faas-service-biblioteca`
+   - `faas-usuarios-biblioteca`
+   - `faas-auditoria-biblioteca`
+   - `bff-service-biblioteca`
 
-Si el libro ya fue prestado, retorna un 409 indicando que no está disponible.
+*(Nota: La base de datos Oracle puede tardar unos 1-2 minutos en estar completamente disponible la primera vez que inicia).*
 
-## Base de datos
+---
 
-Las tablas que se crean son `USUARIOS`, `LIBROS` y `PRESTAMOS`. El script de inicialización carga un par de libros y un usuario de prueba para poder testear directo.
+## 🧪 Pruebas con Postman (Endpoints Principales)
 
-## Tecnologías
+Una vez que los servicios estén corriendo correctamente, puedes usar Postman o `curl` para interactuar con los siguientes endpoints:
 
-- Java 17
-- Spring Boot 3.2
-- Azure Functions Java SDK 3.0
-- Oracle XE 21c (imagen gvenzl/oracle-xe)
-- Docker Compose
+### 1. Registrar un Préstamo (FaaS Préstamos)
+Este endpoint evalúa la disponibilidad del libro, crea el registro en la BD y **dispara automáticamente el evento** a la función de auditoría de forma asíncrona.
+
+- **URL**: `http://localhost:9081/api/RegistrarPrestamo`
+- **Método**: `POST`
+- **Headers**: `Content-Type: application/json`
+- **Body** (JSON):
+```json
+{
+  "idLibro": 1,
+  "idUsuario": 1
+}
+```
+**Resultado Esperado:** 
+Recibirás un código `200 OK` con el mensaje `Prestamo exitoso`. 
+Si observas la consola de Docker para el contenedor **`faas-auditoria-biblioteca`**, verás el log: 
+`[INFO] Evento recibido: Prestamo registrado para el libro 1 por el usuario 1`.
+
+---
+
+### 2. Consultar Usuarios (FaaS Usuarios)
+Obtén la lista de usuarios desde el FaaS dedicado.
+
+- **URL**: `http://localhost:9082/api/usuarios`
+- **Método**: `GET`
+
+---
+
+### 3. Consultar GraphQL (FaaS Service)
+Si tu aplicación expone la capa de datos vía GraphQL.
+
+- **URL**: `http://localhost:9081/api/graphql`
+- **Método**: `POST`
+- **Headers**: `Content-Type: application/json`
+- **Body** (JSON) - *Ejemplo de consulta*:
+```json
+{
+  "query": "{ libros { id titulo disponible } }"
+}
+```
+
+---
+
+## 🛑 Detener el Proyecto
+
+Para detener todos los servicios y eliminar la red local (manteniendo el estado de la base de datos si usaste volúmenes externos), puedes ejecutar:
+
+```bash
+docker-compose down
+```

@@ -25,6 +25,8 @@ services:
       - DB_USER=biblioteca
       - DB_PASSWORD=biblioteca
       - AzureWebJobsScriptRoot=/home/site/wwwroot
+      - EVENT_GRID_ENDPOINT=http://faas-auditoria:80/api/AuditoriaPrestamo
+      - EVENT_GRID_KEY=simulador-key
     networks:
       - serverless-net
 
@@ -43,6 +45,21 @@ services:
     networks:
       - serverless-net
 
+  faas-auditoria:
+    build: ./faas-prestamos
+    container_name: faas-auditoria-biblioteca
+    ports:
+      - "9083:80"
+    depends_on:
+      - oracle-db
+    environment:
+      - DB_URL=jdbc:oracle:thin:@oracle-db:1521/XEPDB1
+      - DB_USER=biblioteca
+      - DB_PASSWORD=biblioteca
+      - AzureWebJobsScriptRoot=/home/site/wwwroot
+    networks:
+      - serverless-net
+
   bff-service:
     build: ./bff-service
     container_name: bff-service-biblioteca
@@ -51,6 +68,7 @@ services:
     environment:
       - FAAS_USUARIOS_URL=http://faas-usuarios:80/api/usuarios
       - FAAS_GRAPHQL_URL=http://faas-service:80/api/graphql
+      - FAAS_PRESTAMOS_URL=http://faas-service:80/api/RegistrarPrestamo
     depends_on:
       - faas-service
       - faas-usuarios

@@ -5,6 +5,8 @@
     "FUNCTIONS_WORKER_RUNTIME": "java",
     "DB_URL": "jdbc:oracle:thin:@oracle-db:1521:XE",
     "DB_USER": "system",
-    "DB_PASSWORD": "oracle"
+    "DB_PASSWORD": "oracle",
+    "EVENT_GRID_ENDPOINT": "<YOUR_EVENT_GRID_ENDPOINT>",
+    "EVENT_GRID_KEY": "<YOUR_EVENT_GRID_KEY>"
   }
 }

@@ -2,6 +2,9 @@ package com.biblioteca.faas;
 
 import com.microsoft.azure.functions.*;
 import com.microsoft.azure.functions.annotation.*;
+import com.azure.messaging.eventgrid.*;
+import com.azure.core.credential.AzureKeyCredential;
+import com.azure.core.util.BinaryData;
 import java.sql.*;
 import java.util.Optional;
 
@@ -57,6 +60,51 @@ public class RegistrarPrestamoFunction {
                         }
 
                         conn.commit(); // Confirmar cambios
+                        System.out.println("[EVENTO DISPARADO] Enviando a Auditoría...");
+
+                        // 4. Publicar evento en Event Grid
+                        try {
+                            String endpoint = System.getenv("EVENT_GRID_ENDPOINT");
+                            String key = System.getenv("EVENT_GRID_KEY");
+                            
+                            if (endpoint != null && !endpoint.isEmpty() && key != null && !key.isEmpty() && !endpoint.equals("<YOUR_EVENT_GRID_ENDPOINT>")) {
+                                if (endpoint.startsWith("http://")) {
+                                    // Simulador de Eventos para red Docker
+                                    String eventData = String.format("[{\"id\": \"1\", \"eventType\": \"Biblioteca.Prestamo\", \"subject\": \"PrestamoRegistrado\", \"eventTime\": \"2024-01-01T00:00:00Z\", \"data\": {\"idLibro\": %d, \"idUsuario\": %d}, \"dataVersion\": \"1.0\"}]", body.idLibro, body.idUsuario);
+                                    
+                                    java.net.http.HttpClient httpClient = java.net.http.HttpClient.newHttpClient();
+                                    java.net.http.HttpRequest httpRequest = java.net.http.HttpRequest.newBuilder()
+                                            .uri(java.net.URI.create(endpoint))
+                                            .header("Content-Type", "application/json")
+                                            .header("aeg-event-type", "Notification")
+                                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(eventData))
+                                            .build();
+                                    
+                                    httpClient.send(httpRequest, java.net.http.HttpResponse.BodyHandlers.ofString());
+                                    context.getLogger().info("Evento publicado (Simulador HTTP) exitosamente a " + endpoint);
+                                } else {
+                                    EventGridPublisherClient<EventGridEvent> client = new EventGridPublisherClientBuilder()
+                                            .endpoint(endpoint)
+                                            .credential(new AzureKeyCredential(key))
+                                            .buildEventGridEventPublisherClient();
+
+                                    String eventData = String.format("{\"idLibro\": %d, \"idUsuario\": %d}", body.idLibro, body.idUsuario);
+                                    EventGridEvent event = new EventGridEvent(
+                                            "PrestamoRegistrado",
+                                            "Biblioteca.Prestamo",
+                                            BinaryData.fromString(eventData),
+                                            "1.0");
+
+                                    client.sendEvent(event);
+                                    context.getLogger().info("Evento publicado en Event Grid exitosamente.");
+                                }
+                            } else {
+                                context.getLogger().warning("Event Grid credentials not set or invalid, skipping event publication.");
+                            }
+                        } catch (Exception egEx) {
+                            context.getLogger().warning("No se pudo publicar en Event Grid: " + egEx.getMessage());
+                        }
+
                         return request.createResponseBuilder(HttpStatus.OK)
                                 .body("Prestamo exitoso")
                                 .build();

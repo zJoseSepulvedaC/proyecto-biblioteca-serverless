@@ -46,6 +46,13 @@
             <artifactId>graphql-java</artifactId>
             <version>21.1</version>
         </dependency>
+
+        <!-- Azure Event Grid -->
+        <dependency>
+            <groupId>com.azure</groupId>
+            <artifactId>azure-messaging-eventgrid</artifactId>
+            <version>4.22.1</version>
+        </dependency>
     </dependencies>
 
     <build>
