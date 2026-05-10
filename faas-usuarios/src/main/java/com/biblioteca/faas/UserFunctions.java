@@ -95,4 +95,57 @@ public class UserFunctions {
                     .build();
         }
     }
+
+    @FunctionName("EliminarUsuario")
+    public HttpResponseMessage eliminarUsuario(
+            @HttpTrigger(name = "req", methods = {HttpMethod.DELETE}, route = "usuarios/{id}", authLevel = AuthorizationLevel.ANONYMOUS) HttpRequestMessage<Optional<String>> request,
+            @BindingName("id") Long id,
+            final ExecutionContext context) {
+        
+        context.getLogger().info("Processing EliminarUsuario request for ID: " + id);
+
+        String dbUrl = System.getenv("DB_URL");
+        String user = System.getenv("DB_USER");
+        String pass = System.getenv("DB_PASSWORD");
+
+        try (Connection conn = DriverManager.getConnection(dbUrl, user, pass)) {
+            // 1. Disparar evento de limpieza de prestamos (Simulado)
+            try {
+                String cleanupEndpoint = System.getenv("EVENT_GRID_CLEANUP_ENDPOINT");
+                if (cleanupEndpoint != null && !cleanupEndpoint.isEmpty()) {
+                    String eventData = String.format("[{\"id\": \"1\", \"eventType\": \"Biblioteca.Usuario\", \"subject\": \"UsuarioEliminado\", \"eventTime\": \"2024-01-01T00:00:00Z\", \"data\": {\"idUsuario\": %d}, \"dataVersion\": \"1.0\"}]", id);
+                    
+                    java.net.http.HttpClient httpClient = java.net.http.HttpClient.newHttpClient();
+                    java.net.http.HttpRequest httpRequest = java.net.http.HttpRequest.newBuilder()
+                            .uri(java.net.URI.create(cleanupEndpoint))
+                            .header("Content-Type", "application/json")
+                            .header("aeg-event-type", "Notification")
+                            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(eventData))
+                            .build();
+                    
+                    httpClient.send(httpRequest, java.net.http.HttpResponse.BodyHandlers.ofString());
+                    context.getLogger().info("Evento de Limpieza de Prestamos publicado exitosamente a " + cleanupEndpoint);
+                }
+            } catch (Exception e) {
+                context.getLogger().warning("Error al notificar limpieza de prestamos: " + e.getMessage());
+            }
+
+            // 2. Eliminar el usuario
+            String deleteSql = "DELETE FROM USUARIOS WHERE ID_USUARIO = ?";
+            try (PreparedStatement st = conn.prepareStatement(deleteSql)) {
+                st.setLong(1, id);
+                int rows = st.executeUpdate();
+                if (rows > 0) {
+                    return request.createResponseBuilder(HttpStatus.OK).body("Usuario eliminado correctamente").build();
+                } else {
+                    return request.createResponseBuilder(HttpStatus.NOT_FOUND).body("Usuario no encontrado").build();
+                }
+            }
+        } catch (Exception e) {
+            context.getLogger().severe("Error: " + e.getMessage());
+            return request.createResponseBuilder(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Database error: " + e.getMessage())
+                    .build();
+        }
+    }
 }

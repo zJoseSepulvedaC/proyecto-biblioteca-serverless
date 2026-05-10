@@ -52,17 +52,40 @@ public class RegistrarPrestamoFunction {
                             ins.executeUpdate();
                         }
 
-                        // 3. Actualizar libro a no disponible en LIBROS
+                        // 3. (Comentado) Actualizar libro a no disponible en LIBROS - Ahora se hace via Evento
+                        /*
                         String updateSql = "UPDATE LIBROS SET DISPONIBLE = 0 WHERE ID_LIBRO = ?";
                         try (PreparedStatement upd = conn.prepareStatement(updateSql)) {
                             upd.setInt(1, body.idLibro);
                             upd.executeUpdate();
                         }
+                        */
 
                         conn.commit(); // Confirmar cambios
-                        System.out.println("[EVENTO DISPARADO] Enviando a Auditoría...");
+                        System.out.println("[EVENTO DISPARADO] Enviando a ActualizarStock y Auditoría...");
 
-                        // 4. Publicar evento en Event Grid
+                        // 4. Publicar evento para Actualizar Stock
+                        try {
+                            String stockEndpoint = System.getenv("EVENT_GRID_STOCK_ENDPOINT");
+                            if (stockEndpoint != null && !stockEndpoint.isEmpty()) {
+                                String eventData = String.format("[{\"id\": \"1\", \"eventType\": \"Biblioteca.Stock\", \"subject\": \"ActualizarStock\", \"eventTime\": \"2024-01-01T00:00:00Z\", \"data\": {\"idLibro\": %d, \"operacion\": \"restar\"}, \"dataVersion\": \"1.0\"}]", body.idLibro);
+                                
+                                java.net.http.HttpClient httpClient = java.net.http.HttpClient.newHttpClient();
+                                java.net.http.HttpRequest httpRequest = java.net.http.HttpRequest.newBuilder()
+                                        .uri(java.net.URI.create(stockEndpoint))
+                                        .header("Content-Type", "application/json")
+                                        .header("aeg-event-type", "Notification")
+                                        .POST(java.net.http.HttpRequest.BodyPublishers.ofString(eventData))
+                                        .build();
+                                
+                                httpClient.send(httpRequest, java.net.http.HttpResponse.BodyHandlers.ofString());
+                                context.getLogger().info("Evento de Stock publicado exitosamente a " + stockEndpoint);
+                            }
+                        } catch (Exception e) {
+                            context.getLogger().warning("Error al notificar stock: " + e.getMessage());
+                        }
+
+                        // 5. Publicar evento en Event Grid (Auditoria)
                         try {
                             String endpoint = System.getenv("EVENT_GRID_ENDPOINT");
                             String key = System.getenv("EVENT_GRID_KEY");
@@ -98,8 +121,6 @@ public class RegistrarPrestamoFunction {
                                     client.sendEvent(event);
                                     context.getLogger().info("Evento publicado en Event Grid exitosamente.");
                                 }
-                            } else {
-                                context.getLogger().warning("Event Grid credentials not set or invalid, skipping event publication.");
                             }
                         } catch (Exception egEx) {
                             context.getLogger().warning("No se pudo publicar en Event Grid: " + egEx.getMessage());

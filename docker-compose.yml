@@ -26,6 +26,7 @@ services:
       - DB_PASSWORD=biblioteca
       - AzureWebJobsScriptRoot=/home/site/wwwroot
       - EVENT_GRID_ENDPOINT=http://faas-auditoria:80/api/AuditoriaPrestamo
+      - EVENT_GRID_STOCK_ENDPOINT=http://faas-service:80/api/ActualizarStock
       - EVENT_GRID_KEY=simulador-key
     networks:
       - serverless-net
@@ -42,6 +43,7 @@ services:
       - DB_USER=biblioteca
       - DB_PASSWORD=biblioteca
       - AzureWebJobsScriptRoot=/home/site/wwwroot
+      - EVENT_GRID_CLEANUP_ENDPOINT=http://faas-service:80/api/LimpiarPrestamos
     networks:
       - serverless-net
 
